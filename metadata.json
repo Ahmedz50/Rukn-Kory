@@ -1,0 +1,6 @@
+{
+  "name": "الركن الكوري للإسبيرات",
+  "description": "تطبيق محلي متكامل لإدارة العمليات المالية والحسابات والديون والتقارير والنسخ الاحتياطي لمحل الركن الكوري لقطع غيار السيارات بدون إنترنت.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

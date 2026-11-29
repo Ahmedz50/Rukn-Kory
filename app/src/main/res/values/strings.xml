@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">الركن الكوري للإسبيرات</string>
+    <string name="app_subtitle">Al-Rukn Korean Spare Parts</string>
+    <string name="nav_dashboard">الرئيسية</string>
+    <string name="nav_transactions">العمليات</string>
+    <string name="nav_debts">الديون</string>
+    <string name="nav_reports">التقارير</string>
+    <string name="nav_settings">الإعدادات</string>
+</resources>
