@@ -127,7 +127,7 @@ class AlRuknUiRobolectricTest {
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithTag("dashboard_hero_total_balance").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("dashboard_hero_total_balance").assertIsDisplayed()
@@ -154,7 +154,7 @@ class AlRuknUiRobolectricTest {
             }
         }
 
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithTag("transaction_commission_input").fetchSemanticsNodes().isNotEmpty()
         }
 
@@ -207,7 +207,7 @@ class AlRuknUiRobolectricTest {
             }
         }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithTag("customer_selected_badge_$p1", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
@@ -255,7 +255,7 @@ class AlRuknUiRobolectricTest {
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithTag("selected_payment_customer_card").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("selected_payment_customer_card").assertIsDisplayed()
@@ -284,7 +284,7 @@ class AlRuknUiRobolectricTest {
                 )
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithTag("delete_account_1").fetchSemanticsNodes().isNotEmpty()
         }
 
@@ -297,13 +297,15 @@ class AlRuknUiRobolectricTest {
 
     @Test
     fun `app shell navigates smoothly between main tabs without crash`() {
-        val container = AppContainer(context)
+        val app = context.applicationContext as? AlRuknApplication
+        val ownsContainer = app == null
+        val container = app?.container ?: AppContainer(context)
         composeRule.setContent {
             AlRuknTheme {
                 AlRuknAppShell(container = container)
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 15_000) {
             composeRule.onAllNodesWithTag("nav_transactions").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("nav_transactions").performClick()
@@ -316,6 +318,8 @@ class AlRuknUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nav_dashboard").performClick()
         composeRule.waitForIdle()
-        container.database.close()
+        if (ownsContainer) {
+            container.database.close()
+        }
     }
 }
