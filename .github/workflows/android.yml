@@ -113,12 +113,6 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Decode debug keystore for debugConfig signing
-        run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          fi
-
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
 
