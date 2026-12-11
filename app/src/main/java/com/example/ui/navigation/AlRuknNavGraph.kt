@@ -1,5 +1,8 @@
 package com.example.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -97,7 +101,8 @@ fun AlRuknAppShell(
     val currentDestination = navBackStackEntry?.destination
     val currentRoute = currentDestination?.route
 
-    val showMainNavigation = currentRoute in mainTabs.map { it.route }
+    val mainTabRoutes = remember { mainTabs.map { it.route }.toSet() }
+    val showMainNavigation = currentRoute in mainTabRoutes
 
     val dashboardViewModel: DashboardViewModel = viewModel(
         factory = DashboardViewModel.factory(container.financeRepository)
@@ -197,6 +202,10 @@ fun AlRuknAppShell(
                 NavHost(
                     navController = navController,
                     startDestination = Routes.SPLASH,
+                    enterTransition = { fadeIn(animationSpec = tween(150)) },
+                    exitTransition = { fadeOut(animationSpec = tween(120)) },
+                    popEnterTransition = { fadeIn(animationSpec = tween(150)) },
+                    popExitTransition = { fadeOut(animationSpec = tween(120)) },
                     modifier = Modifier.weight(1f)
                 ) {
                     composable(Routes.SPLASH) {
@@ -222,8 +231,7 @@ fun AlRuknAppShell(
                                 navController.navigate(Routes.debtForm())
                             },
                             onQuickPayDebt = {
-                                debtsViewModel.updateOnlyOpen(true)
-                                navigateToTab(Routes.DEBTS)
+                                navController.navigate(Routes.debtPaymentForm(debtId = 0L, full = false))
                             },
                             onOpenAccounts = { navController.navigate(Routes.ACCOUNTS) },
                             onOpenAccountDetail = { id -> navController.navigate(Routes.accountDetail(id)) },

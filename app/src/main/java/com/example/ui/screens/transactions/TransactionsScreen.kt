@@ -278,6 +278,13 @@ fun TransactionsScreen(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
+                                        if (s.totalCommissionMinor > 0L) {
+                                            Text(
+                                                text = "منها عمولات بنكية: ${MoneyFormatter.formatMinor(s.totalCommissionMinor, sym)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = semantics.warning
+                                            )
+                                        }
                                     }
                                 }
                             }

@@ -146,4 +146,40 @@ class BackupRestoreRobolectricTest {
         // Existing data remains completely intact
         assertEquals(1, repository.observeTransactions().first().size)
     }
+
+    @Test
+    fun `backup and restore preserves bank withdrawal commission and default account flags`() = runBlocking {
+        val now = System.currentTimeMillis()
+        repository.saveTransaction(null, TransactionType.DEPOSIT, 2L, 10_000_000L, "SDG", "رصيد بنكك", "", now).getOrThrow()
+        val mainId = repository.saveTransaction(
+            existingId = null,
+            type = TransactionType.WITHDRAWAL,
+            accountId = 2L,
+            amountMinor = 4_000_000L,
+            currencyCode = "SDG",
+            description = "تحويل بعمولة",
+            notes = "",
+            date = now + 500,
+            commissionMinor = 150_000L
+        ).getOrThrow()
+
+        val backupFile = File(tempDir, "commission_v2.zip")
+        val uri = Uri.fromFile(backupFile)
+        backupManager.createBackupToUri(uri, null).getOrThrow()
+
+        // Mutate DB before restore
+        repository.saveTransaction(null, TransactionType.DEPOSIT, 1L, 50_000L, "SDG", "تغيير مؤقت", "", now).getOrThrow()
+        backupManager.restoreFromUri(uri, null).getOrThrow()
+
+        val bankak = repository.observeAccount(2L).first()!!
+        assertTrue(bankak.isDefault)
+        assertEquals(5_850_000L, bankak.balances.first { it.currencyCode == "SDG" }.amountMinor)
+
+        val restoredMain = repository.observeTransaction(mainId).first()!!
+        assertEquals(150_000L, restoredMain.commissionAmountMinor)
+        val restoredTxs = repository.observeTransactions().first()
+        val restoredCommission = restoredTxs.first { it.parentTransactionId == mainId }
+        assertEquals(FinanceRepository.BANK_COMMISSION_CATEGORY, restoredCommission.category)
+        assertEquals(150_000L, restoredCommission.amountMinor)
+    }
 }

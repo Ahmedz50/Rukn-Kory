@@ -26,6 +26,8 @@ data class TransactionFormState(
     val selectedCurrencyCode: String = "SDG",
     val selectedPersonId: Long? = null,
     val amountInput: String = "",
+    val commissionInput: String = "",
+    val isCommissionEditable: Boolean = true,
     val description: String = "",
     val notes: String = "",
     val dateTimeMillis: Long = System.currentTimeMillis(),
@@ -39,7 +41,28 @@ data class TransactionFormUiModel(
     val accounts: List<Account> = emptyList(),
     val currencies: List<Currency> = emptyList(),
     val persons: List<Person> = emptyList()
-)
+) {
+    val selectedAccount: Account?
+        get() = accounts.firstOrNull { it.id == form.selectedAccountId }
+
+    val showCommissionField: Boolean
+        get() = form.type == TransactionType.WITHDRAWAL &&
+            selectedAccount?.accountType?.isBankOrElectronic == true &&
+            form.isCommissionEditable
+
+    val previewAmountMinor: Long?
+        get() = MoneyFormatter.parseAmountToMinor(form.amountInput)
+
+    val previewCommissionMinor: Long
+        get() = if (showCommissionField) {
+            MoneyFormatter.parseNonNegativeAmountToMinor(form.commissionInput) ?: 0L
+        } else {
+            0L
+        }
+
+    val previewTotalDeductedMinor: Long?
+        get() = previewAmountMinor?.let { it + previewCommissionMinor }
+}
 
 class TransactionFormViewModel(
     private val repository: FinanceRepository,
@@ -75,6 +98,9 @@ class TransactionFormViewModel(
             if (editTxId != null) {
                 val existing = repository.observeTransaction(editTxId).first()
                 if (existing != null) {
+                    val isCommissionChild =
+                        existing.category == FinanceRepository.BANK_COMMISSION_CATEGORY &&
+                            existing.parentTransactionId != null
                     formState.value = TransactionFormState(
                         existingId = existing.id,
                         type = existing.type,
@@ -82,6 +108,10 @@ class TransactionFormViewModel(
                         selectedCurrencyCode = existing.currencyCode,
                         selectedPersonId = existing.personId,
                         amountInput = MoneyFormatter.formatMinorForInput(existing.amountMinor),
+                        commissionInput = if (existing.commissionAmountMinor > 0L) {
+                            MoneyFormatter.formatMinorForInput(existing.commissionAmountMinor)
+                        } else "",
+                        isCommissionEditable = !isCommissionChild,
                         description = existing.description,
                         notes = existing.notes,
                         dateTimeMillis = existing.date,
@@ -108,11 +138,21 @@ class TransactionFormViewModel(
     }
 
     fun onTypeChange(type: TransactionType) {
-        formState.value = formState.value.copy(type = type, errorMessage = null)
+        formState.value = formState.value.copy(
+            type = type,
+            commissionInput = if (type == TransactionType.DEPOSIT) "" else formState.value.commissionInput,
+            errorMessage = null
+        )
     }
 
     fun onAccountChange(accountId: Long) {
-        formState.value = formState.value.copy(selectedAccountId = accountId, errorMessage = null)
+        val account = uiState.value.accounts.firstOrNull { it.id == accountId }
+        val clearCommission = account?.accountType?.isBankOrElectronic == false
+        formState.value = formState.value.copy(
+            selectedAccountId = accountId,
+            commissionInput = if (clearCommission) "" else formState.value.commissionInput,
+            errorMessage = null
+        )
     }
 
     fun onCurrencyChange(code: String) {
@@ -125,6 +165,10 @@ class TransactionFormViewModel(
 
     fun onAmountChange(value: String) {
         formState.value = formState.value.copy(amountInput = value, errorMessage = null)
+    }
+
+    fun onCommissionChange(value: String) {
+        formState.value = formState.value.copy(commissionInput = value, errorMessage = null)
     }
 
     fun onDescriptionChange(value: String) {
@@ -154,6 +198,7 @@ class TransactionFormViewModel(
     }
 
     fun save(onSuccess: () -> Unit) {
+        val model = uiState.value
         val current = formState.value
         if (current.isSaving) return // double-tap guard
 
@@ -166,6 +211,15 @@ class TransactionFormViewModel(
         if (amountMinor == null || amountMinor <= 0L) {
             formState.value = current.copy(errorMessage = "يرجى إدخال مبلغ صحيح أكبر من صفر")
             return
+        }
+        val commissionMinor = if (model.showCommissionField) {
+            MoneyFormatter.parseNonNegativeAmountToMinor(current.commissionInput)
+                ?: run {
+                    formState.value = current.copy(errorMessage = "قيمة عمولة البنك غير صحيحة (يجب أن تكون 0 أو موجبة)")
+                    return
+                }
+        } else {
+            0L
         }
         if (current.description.trim().isEmpty()) {
             formState.value = current.copy(errorMessage = "يرجى إدخال البيان أو وصف العملية")
@@ -183,7 +237,8 @@ class TransactionFormViewModel(
                 description = current.description,
                 notes = current.notes,
                 date = current.dateTimeMillis,
-                personId = current.selectedPersonId
+                personId = current.selectedPersonId,
+                commissionMinor = commissionMinor
             )
             result.onSuccess {
                 preferences.setLastUsedAccountAndCurrency(accountId, current.selectedCurrencyCode)

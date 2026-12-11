@@ -31,12 +31,33 @@ import com.example.domain.model.TransactionRecord
 import com.example.domain.model.TransactionType
 import com.example.domain.util.DateTimeUtils
 import com.example.domain.util.MoneyFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+enum class AccountDeleteBlockedReason {
+    DEFAULT_ACCOUNT,
+    NON_ZERO_BALANCE,
+    HAS_TRANSACTIONS,
+    NOT_FOUND
+}
+
+class AccountDeletionBlockedException(
+    val reason: AccountDeleteBlockedReason,
+    val accountName: String,
+    val txCount: Int,
+    val nonZeroBalances: List<CurrencyAmount>,
+    override val message: String
+) : IllegalStateException(message)
 
 class FinanceRepository(private val database: AppDatabase) {
+
+    companion object {
+        const val BANK_COMMISSION_CATEGORY = "عمولة بنكية"
+    }
 
     private val accountDao = database.accountDao()
     private val currencyDao = database.currencyDao()
@@ -61,10 +82,10 @@ class FinanceRepository(private val database: AppDatabase) {
                 if (accountDao.count() == 0) {
                     accountDao.insertAll(
                         listOf(
-                            AccountEntity(1L, "الصندوق", AccountType.CASH, true, now),
-                            AccountEntity(2L, "بنكك", AccountType.BANKAK, true, now),
-                            AccountEntity(3L, "فوري", AccountType.FAWRI, true, now),
-                            AccountEntity(4L, "حساب آخر", AccountType.OTHER, true, now)
+                            AccountEntity(1L, "كاش", AccountType.CASH, isActive = true, isDefault = true, createdAt = now),
+                            AccountEntity(2L, "بنكك", AccountType.BANKAK, isActive = true, isDefault = true, createdAt = now),
+                            AccountEntity(3L, "أوكاش", AccountType.OKASH, isActive = true, isDefault = true, createdAt = now),
+                            AccountEntity(4L, "فوري", AccountType.FAWRI, isActive = true, isDefault = true, createdAt = now)
                         )
                     )
                 }
@@ -184,7 +205,7 @@ class FinanceRepository(private val database: AppDatabase) {
         startDate: Long?,
         endDate: Long?,
         accountId: Long?
-    ): ReportData {
+    ): ReportData = withContext(Dispatchers.Default) {
         val allTransactions = observeTransactions().first()
         val allDebts = observeDebts().first()
         val accounts = observeAccounts().first()
@@ -260,7 +281,7 @@ class FinanceRepository(private val database: AppDatabase) {
 
         val accountName = accountId?.let { id -> accounts.firstOrNull { it.id == id }?.name }
 
-        return ReportData(
+        ReportData(
             reportType = reportType,
             generatedAt = now,
             startDate = effectiveStart,
@@ -288,9 +309,11 @@ class FinanceRepository(private val database: AppDatabase) {
         description: String,
         notes: String,
         date: Long,
-        personId: Long? = null
+        personId: Long? = null,
+        commissionMinor: Long = 0L
     ): Result<Long> = runCatching {
         require(amountMinor > 0L) { "المبلغ يجب أن يكون أكبر من صفر" }
+        require(commissionMinor >= 0L) { "عمولة البنك لا يمكن أن تكون سالبة" }
         val cleanDesc = description.trim()
         require(cleanDesc.isNotEmpty()) { "يرجى إدخال البيان أو وصف العملية" }
         val account = accountDao.getByIdOnce(accountId)
@@ -300,10 +323,16 @@ class FinanceRepository(private val database: AppDatabase) {
             ?: error("العملة المحددة غير موجودة")
         require(currency.isActive || existingId != null) { "العملة المحددة معطلة" }
 
+        val effectiveCommission = if (type == TransactionType.WITHDRAWAL && account.accountType.isBankOrElectronic) {
+            commissionMinor
+        } else {
+            0L
+        }
+
         val now = System.currentTimeMillis()
         database.withTransaction {
             if (existingId == null) {
-                transactionDao.insert(
+                val mainId = transactionDao.insert(
                     TransactionEntity(
                         type = type,
                         accountId = accountId,
@@ -314,12 +343,39 @@ class FinanceRepository(private val database: AppDatabase) {
                         notes = notes.trim(),
                         date = date,
                         createdAt = now,
-                        updatedAt = now
+                        updatedAt = now,
+                        commissionAmount = effectiveCommission,
+                        category = "",
+                        parentTransactionId = null
                     )
                 )
+                if (effectiveCommission > 0L) {
+                    transactionDao.insert(
+                        TransactionEntity(
+                            type = TransactionType.WITHDRAWAL,
+                            accountId = accountId,
+                            personId = personId,
+                            amount = effectiveCommission,
+                            currencyCode = currencyCode,
+                            description = "عمولة بنكية — $cleanDesc",
+                            notes = "عمولة بنكية مرتبطة بعملية السحب رقم #$mainId",
+                            date = date,
+                            createdAt = now,
+                            updatedAt = now,
+                            commissionAmount = 0L,
+                            category = BANK_COMMISSION_CATEGORY,
+                            parentTransactionId = mainId
+                        )
+                    )
+                }
+                mainId
             } else {
                 val old = transactionDao.getByIdOnce(existingId)
                     ?: error("العملية المطلوب تعديلها غير موجودة")
+                val isStandaloneCommissionChild =
+                    old.category == BANK_COMMISSION_CATEGORY && old.parentTransactionId != null
+                val finalCommission = if (isStandaloneCommissionChild) 0L else effectiveCommission
+
                 transactionDao.update(
                     old.copy(
                         type = type,
@@ -330,9 +386,53 @@ class FinanceRepository(private val database: AppDatabase) {
                         description = cleanDesc,
                         notes = notes.trim(),
                         date = date,
-                        updatedAt = now
+                        updatedAt = now,
+                        commissionAmount = finalCommission
                     )
                 )
+
+                if (!isStandaloneCommissionChild) {
+                    val existingChild = transactionDao.getByParentTransactionId(existingId)
+                    if (finalCommission > 0L) {
+                        if (existingChild != null) {
+                            transactionDao.update(
+                                existingChild.copy(
+                                    type = TransactionType.WITHDRAWAL,
+                                    accountId = accountId,
+                                    personId = personId,
+                                    amount = finalCommission,
+                                    currencyCode = currencyCode,
+                                    description = "عمولة بنكية — $cleanDesc",
+                                    notes = "عمولة بنكية مرتبطة بعملية السحب رقم #$existingId",
+                                    date = date,
+                                    updatedAt = now,
+                                    category = BANK_COMMISSION_CATEGORY,
+                                    parentTransactionId = existingId
+                                )
+                            )
+                        } else {
+                            transactionDao.insert(
+                                TransactionEntity(
+                                    type = TransactionType.WITHDRAWAL,
+                                    accountId = accountId,
+                                    personId = personId,
+                                    amount = finalCommission,
+                                    currencyCode = currencyCode,
+                                    description = "عمولة بنكية — $cleanDesc",
+                                    notes = "عمولة بنكية مرتبطة بعملية السحب رقم #$existingId",
+                                    date = date,
+                                    createdAt = now,
+                                    updatedAt = now,
+                                    commissionAmount = 0L,
+                                    category = BANK_COMMISSION_CATEGORY,
+                                    parentTransactionId = existingId
+                                )
+                            )
+                        }
+                    } else if (existingChild != null) {
+                        transactionDao.deleteByParentTransactionId(existingId)
+                    }
+                }
                 existingId
             }
         }
@@ -345,6 +445,17 @@ class FinanceRepository(private val database: AppDatabase) {
             if (existing.linkedDebtPaymentId != null) {
                 error("هذه العملية مرتبطة بسداد دين؛ يرجى حذف السداد من صفحة تفاصيل الدين للحفاظ على دقة السجلات")
             }
+            existing.parentTransactionId?.let { parentId ->
+                transactionDao.getByIdOnce(parentId)?.let { parent ->
+                    transactionDao.update(
+                        parent.copy(
+                            commissionAmount = 0L,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+            transactionDao.deleteByParentTransactionId(id)
             transactionDao.deleteById(id)
         }
     }
@@ -360,6 +471,7 @@ class FinanceRepository(private val database: AppDatabase) {
                     name = cleanName,
                     accountType = accountType,
                     isActive = true,
+                    isDefault = false,
                     createdAt = System.currentTimeMillis()
                 )
             )
@@ -382,16 +494,57 @@ class FinanceRepository(private val database: AppDatabase) {
         }
     }
 
-    suspend fun deleteAccountIfUnused(accountId: Long): Result<Unit> = runCatching {
+    suspend fun deleteAccount(accountId: Long): Result<Unit> = runCatching {
+        val allAccounts = observeAccounts().first()
+        val domainAcc = allAccounts.firstOrNull { it.id == accountId }
         database.withTransaction {
-            accountDao.getByIdOnce(accountId) ?: error("الحساب غير موجود")
+            val entity = accountDao.getByIdOnce(accountId)
+                ?: throw AccountDeletionBlockedException(
+                    reason = AccountDeleteBlockedReason.NOT_FOUND,
+                    accountName = "",
+                    txCount = 0,
+                    nonZeroBalances = emptyList(),
+                    message = "الحساب غير موجود"
+                )
+            if (entity.isDefault) {
+                throw AccountDeletionBlockedException(
+                    reason = AccountDeleteBlockedReason.DEFAULT_ACCOUNT,
+                    accountName = entity.name,
+                    txCount = domainAcc?.transactionCount ?: 0,
+                    nonZeroBalances = domainAcc?.balances?.filter { it.amountMinor != 0L } ?: emptyList(),
+                    message = "الحساب (${entity.name}) حساب أساسي في النظام ولا يمكن حذفه؛ يمكنك فقط إخفاؤه أو تعطيله مع بقاء كافة السجلات محفوظة."
+                )
+            }
+            val nonZeroBalances = (domainAcc?.balances ?: emptyList()).filter { it.amountMinor != 0L }
+            if (nonZeroBalances.isNotEmpty()) {
+                val summary = nonZeroBalances.joinToString("، ") {
+                    MoneyFormatter.formatMinor(it.amountMinor, MoneyFormatter.currencyDisplayLabel(it.currencyCode))
+                }
+                throw AccountDeletionBlockedException(
+                    reason = AccountDeleteBlockedReason.NON_ZERO_BALANCE,
+                    accountName = entity.name,
+                    txCount = domainAcc?.transactionCount ?: 0,
+                    nonZeroBalances = nonZeroBalances,
+                    message = "لا يمكن حذف الحساب (${entity.name}) لأن لديه رصيداً مالياً غير صفري ($summary). سيؤدي الحذف إلى فقدان توازن الأرصدة."
+                )
+            }
             val txCount = accountDao.countTransactionsForAccount(accountId)
-            if (txCount > 0) {
-                error("لا يمكن حذف حساب يحتوي على عمليات مالية سابقة ($txCount عملية). يمكنك تعطيله بدلاً من الحذف للحفاظ على التقارير.")
+            val debtPaymentCount = accountDao.countDebtPaymentsForAccount(accountId)
+            if (txCount > 0 || debtPaymentCount > 0) {
+                val totalLinks = txCount + debtPaymentCount
+                throw AccountDeletionBlockedException(
+                    reason = AccountDeleteBlockedReason.HAS_TRANSACTIONS,
+                    accountName = entity.name,
+                    txCount = totalLinks,
+                    nonZeroBalances = emptyList(),
+                    message = "لا يمكن حذف حساب يحتوي على عمليات أو دفعات سابقة ($totalLinks سجل). يمكنك تعطيله بدلاً من الحذف للحفاظ على التقارير."
+                )
             }
             accountDao.deleteById(accountId)
         }
     }
+
+    suspend fun deleteAccountIfUnused(accountId: Long): Result<Unit> = deleteAccount(accountId)
 
     // --- Persons ---
 
@@ -676,6 +829,7 @@ class FinanceRepository(private val database: AppDatabase) {
                 name = entity.name,
                 accountType = entity.accountType,
                 isActive = entity.isActive,
+                isDefault = entity.isDefault,
                 createdAt = entity.createdAt,
                 balances = currencyAmounts,
                 transactionCount = countMap[entity.id] ?: 0
@@ -721,12 +875,14 @@ class FinanceRepository(private val database: AppDatabase) {
         return transactions.groupBy { it.currencyCode }.map { (code, list) ->
             val deposits = list.filter { it.type == TransactionType.DEPOSIT }.sumOf { it.amountMinor }
             val withdrawals = list.filter { it.type == TransactionType.WITHDRAWAL }.sumOf { it.amountMinor }
+            val commissionTotal = list.filter { it.category == BANK_COMMISSION_CATEGORY }.sumOf { it.amountMinor }
             CurrencyMovementSummary(
                 currencyCode = code,
                 totalDepositsMinor = deposits,
                 totalWithdrawalsMinor = withdrawals,
                 netMinor = deposits - withdrawals,
-                transactionCount = list.size
+                transactionCount = list.size,
+                totalCommissionMinor = commissionTotal
             )
         }.sortedBy { it.currencyCode }
     }
@@ -765,7 +921,10 @@ class FinanceRepository(private val database: AppDatabase) {
         createdAt = createdAt,
         updatedAt = updatedAt,
         linkedDebtId = linkedDebtId,
-        linkedDebtPaymentId = linkedDebtPaymentId
+        linkedDebtPaymentId = linkedDebtPaymentId,
+        commissionAmountMinor = commissionAmount,
+        category = category,
+        parentTransactionId = parentTransactionId
     )
 
     private fun DebtJoinedRow.toDomain(): DebtRecord {

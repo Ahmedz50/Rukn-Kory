@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
@@ -63,6 +65,7 @@ import com.example.ui.components.AlRuknTopBar
 import com.example.ui.components.CurrencyBalancesFlow
 import com.example.ui.components.DebtRowCard
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.bringIntoViewOnFocus
 import com.example.ui.theme.semanticColors
 import kotlinx.coroutines.launch
 
@@ -272,9 +275,12 @@ fun DebtsScreen(
                         }
                     }
                 } else {
-                    val q = uiState.filter.query.trim().lowercase()
-                    val filteredPersons = uiState.persons.filter { p ->
-                        q.isEmpty() || p.name.lowercase().contains(q) || (p.phone?.contains(q) == true)
+                    val filteredPersons = remember(uiState.persons, uiState.filter.query) {
+                        val q = uiState.filter.query.trim().lowercase()
+                        if (q.isEmpty()) uiState.persons
+                        else uiState.persons.filter { p ->
+                            p.name.lowercase().contains(q) || (p.phone?.contains(q) == true)
+                        }
                     }
 
                     LazyColumn(
@@ -367,7 +373,12 @@ fun AddPersonDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -375,6 +386,7 @@ fun AddPersonDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                         .testTag("person_name_input")
                 )
                 OutlinedTextField(
@@ -382,14 +394,18 @@ fun AddPersonDialog(
                     onValueChange = { phone = it },
                     label = { Text("رقم الهاتف (اختياري)") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text("ملاحظات (اختياري)") },
                     maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                 )
             }
         },

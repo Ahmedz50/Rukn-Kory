@@ -5,11 +5,12 @@ enum class TransactionType(val labelAr: String) {
     WITHDRAWAL("سحب")
 }
 
-enum class AccountType(val labelAr: String) {
-    CASH("الصندوق النقدي"),
-    BANKAK("بنكك"),
-    FAWRI("فوري"),
-    OTHER("حساب آخر")
+enum class AccountType(val labelAr: String, val isBankOrElectronic: Boolean) {
+    CASH("كاش", false),
+    BANKAK("بنكك", true),
+    OKASH("أوكاش", true),
+    FAWRI("فوري", true),
+    OTHER("حساب بنكي آخر", true)
 }
 
 enum class DebtType(val labelAr: String, val shortLabelAr: String, val detailLabelAr: String) {

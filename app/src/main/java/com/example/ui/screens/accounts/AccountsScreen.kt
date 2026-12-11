@@ -22,11 +22,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -52,13 +58,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.repository.AccountDeleteBlockedReason
+import com.example.data.repository.AccountDeletionBlockedException
 import com.example.domain.model.Account
 import com.example.domain.model.AccountType
+import com.example.domain.util.MoneyFormatter
 import com.example.ui.components.AlRuknTopBar
+import com.example.ui.components.ConfirmDangerDialog
 import com.example.ui.components.CurrencyBalancesFlow
 import com.example.ui.components.accountTypeIcon
+import com.example.ui.components.bringIntoViewOnFocus
 import com.example.ui.theme.semanticColors
 import kotlinx.coroutines.launch
 
@@ -71,6 +83,9 @@ fun AccountsScreen(
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Account?>(null) }
+    var confirmDeleteTarget by remember { mutableStateOf<Account?>(null) }
+    var blockedDeleteInfo by remember { mutableStateOf<AccountDeletionBlockedException?>(null) }
+    var blockedTargetAccount by remember { mutableStateOf<Account?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val semantics = MaterialTheme.semanticColors
@@ -110,6 +125,131 @@ fun AccountsScreen(
                 }
             },
             onDismiss = { renameTarget = null }
+        )
+    }
+
+    confirmDeleteTarget?.let { target ->
+        ConfirmDangerDialog(
+            title = "تأكيد حذف الحساب",
+            message = "هل أنت متأكد من حذف الحساب \"${target.name}\"؟\nلا يحتوي هذا الحساب على أي رصيد أو عمليات مسجلة، وسيتم إزالته نهائياً.",
+            confirmText = "حذف الحساب",
+            isDestructive = true,
+            onConfirm = {
+                val targetId = target.id
+                confirmDeleteTarget = null
+                viewModel.deleteAccount(targetId) { res ->
+                    res.onSuccess {
+                        scope.launch { snackbarHostState.showSnackbar("تم حذف الحساب بنجاح") }
+                    }.onFailure { err ->
+                        if (err is AccountDeletionBlockedException) {
+                            blockedTargetAccount = target
+                            blockedDeleteInfo = err
+                        } else {
+                            scope.launch { snackbarHostState.showSnackbar(err.message ?: "تعذر حذف الحساب") }
+                        }
+                    }
+                }
+            },
+            onDismiss = { confirmDeleteTarget = null }
+        )
+    }
+
+    blockedDeleteInfo?.let { info ->
+        val acc = blockedTargetAccount
+        val titleText = when (info.reason) {
+            AccountDeleteBlockedReason.DEFAULT_ACCOUNT -> "حساب أساسي محمي"
+            AccountDeleteBlockedReason.NON_ZERO_BALANCE -> "لا يمكن حذف حساب به رصيد"
+            AccountDeleteBlockedReason.HAS_TRANSACTIONS -> "الحساب مرتبط بعمليات مالية"
+            AccountDeleteBlockedReason.NOT_FOUND -> "الحساب غير موجود"
+        }
+        AlertDialog(
+            onDismissRequest = {
+                blockedDeleteInfo = null
+                blockedTargetAccount = null
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = semantics.warning
+                )
+            },
+            title = { Text(titleText, style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(info.message, style = MaterialTheme.typography.bodyMedium)
+                    if (info.nonZeroBalances.isNotEmpty()) {
+                        Surface(
+                            color = semantics.dangerContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = "الأرصدة الحالية في ${info.accountName}:",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = semantics.danger
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                info.nonZeroBalances.forEach { bal ->
+                                    Text(
+                                        text = "• ${MoneyFormatter.formatMinor(bal.amountMinor, MoneyFormatter.currencyDisplayLabel(bal.currencyCode))}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = semantics.danger
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (acc != null && acc.isActive &&
+                    (info.reason == AccountDeleteBlockedReason.DEFAULT_ACCOUNT || info.reason == AccountDeleteBlockedReason.HAS_TRANSACTIONS)
+                ) {
+                    Button(
+                        onClick = {
+                            val accId = acc.id
+                            blockedDeleteInfo = null
+                            blockedTargetAccount = null
+                            viewModel.setAccountActive(accId, false) { res ->
+                                res.onSuccess {
+                                    scope.launch { snackbarHostState.showSnackbar("تم إخفاء وتعطيل الحساب مع حفظ كافة السجلات") }
+                                }.onFailure { err ->
+                                    scope.launch { snackbarHostState.showSnackbar(err.message ?: "تعذر تعطيل الحساب") }
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("إخفاء / تعطيل الحساب")
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            blockedDeleteInfo = null
+                            blockedTargetAccount = null
+                        }
+                    ) {
+                        Text("فهمت")
+                    }
+                }
+            },
+            dismissButton = {
+                if (acc != null && acc.isActive &&
+                    (info.reason == AccountDeleteBlockedReason.DEFAULT_ACCOUNT || info.reason == AccountDeleteBlockedReason.HAS_TRANSACTIONS)
+                ) {
+                    TextButton(
+                        onClick = {
+                            blockedDeleteInfo = null
+                            blockedTargetAccount = null
+                        }
+                    ) {
+                        Text("إغلاق")
+                    }
+                }
+            }
         )
     }
 
@@ -177,10 +317,28 @@ fun AccountsScreen(
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = account.name,
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = account.name,
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        if (account.isDefault) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "أساسي",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = "${account.accountType.labelAr} • ${account.transactionCount} عملية",
                                         style = MaterialTheme.typography.bodySmall,
@@ -189,6 +347,53 @@ fun AccountsScreen(
                                 }
                                 IconButton(onClick = { renameTarget = account }) {
                                     Icon(Icons.Default.Edit, contentDescription = "تعديل اسم الحساب")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        when {
+                                            account.isDefault -> {
+                                                blockedTargetAccount = account
+                                                blockedDeleteInfo = AccountDeletionBlockedException(
+                                                    reason = AccountDeleteBlockedReason.DEFAULT_ACCOUNT,
+                                                    accountName = account.name,
+                                                    txCount = account.transactionCount,
+                                                    nonZeroBalances = account.balances.filter { it.amountMinor != 0L },
+                                                    message = "الحساب (${account.name}) حساب أساسي في النظام ولا يمكن حذفه؛ يمكنك فقط إخفاؤه أو تعطيله مع بقاء كافة السجلات محفوظة."
+                                                )
+                                            }
+                                            account.hasNonZeroBalance -> {
+                                                val nonZero = account.balances.filter { it.amountMinor != 0L }
+                                                blockedTargetAccount = account
+                                                blockedDeleteInfo = AccountDeletionBlockedException(
+                                                    reason = AccountDeleteBlockedReason.NON_ZERO_BALANCE,
+                                                    accountName = account.name,
+                                                    txCount = account.transactionCount,
+                                                    nonZeroBalances = nonZero,
+                                                    message = "لا يمكن حذف الحساب (${account.name}) لوجود رصيد حالي فيه. قد يؤدي حذفه إلى خلل في توازن الحسابات والتقارير."
+                                                )
+                                            }
+                                            account.transactionCount > 0 -> {
+                                                blockedTargetAccount = account
+                                                blockedDeleteInfo = AccountDeletionBlockedException(
+                                                    reason = AccountDeleteBlockedReason.HAS_TRANSACTIONS,
+                                                    accountName = account.name,
+                                                    txCount = account.transactionCount,
+                                                    nonZeroBalances = emptyList(),
+                                                    message = "لا يمكن حذف الحساب (${account.name}) لأنه مرتبط بـ ${account.transactionCount} عملية مالية. يمكنك تعطيله أو إخفاؤه بدلاً من الحذف للحفاظ على التقارير."
+                                                )
+                                            }
+                                            else -> {
+                                                confirmDeleteTarget = account
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("delete_account_${account.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "حذف الحساب",
+                                        tint = if (account.isDefault) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                                    )
                                 }
                             }
 
@@ -209,7 +414,7 @@ fun AccountsScreen(
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
-                                        text = if (account.isActive) "نشط" else "معطل",
+                                        text = if (account.isActive) "ظاهر / نشط" else "مخفي / معطل",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (account.isActive) semantics.success else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -217,7 +422,7 @@ fun AccountsScreen(
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = if (account.isActive) "تفعيل" else "معطل",
+                                        text = if (account.isActive) "مفعّل" else "مخفي",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -259,14 +464,22 @@ private fun AccountEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("اسم الحساب") },
                     placeholder = { Text("مثال: خزينة الورشة / بنك الخرطوم") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocus()
+                        .testTag("account_name_input")
                 )
                 if (showTypePicker) {
                     Text("نوع الحساب", style = MaterialTheme.typography.labelLarge)

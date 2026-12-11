@@ -17,5 +17,6 @@ data class AccountEntity(
     val name: String,
     val accountType: AccountType,
     val isActive: Boolean = true,
+    val isDefault: Boolean = false,
     val createdAt: Long
 )

@@ -312,6 +312,14 @@ fun ReportDetailScreen(
                                                     }
                                                 }
                                             }
+                                            if (!isDebtReport && s.totalCommissionMinor > 0L) {
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    text = "منها عمولات بنكية (محتسبة ضمن السحوبات دون تكرار): ${MoneyFormatter.formatMinor(s.totalCommissionMinor, sym)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = semantics.warning
+                                                )
+                                            }
                                         }
                                     }
                                 }

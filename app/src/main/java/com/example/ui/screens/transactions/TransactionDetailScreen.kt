@@ -160,7 +160,24 @@ fun TransactionDetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
+                            val sym = MoneyFormatter.currencyDisplayLabel(record.currencyCode)
                             DetailRow("رقم العملية", "#TX-${record.id}")
+                            if (record.category.isNotBlank()) {
+                                DetailDivider()
+                                DetailRow("التصنيف", record.category)
+                            }
+                            if (record.parentTransactionId != null) {
+                                DetailDivider()
+                                DetailRow("مرتبط بعملية السحب", "#TX-${record.parentTransactionId}")
+                            }
+                            if (record.commissionAmountMinor > 0L) {
+                                DetailDivider()
+                                DetailRow("مبلغ السحب الأصلي", MoneyFormatter.formatMinor(record.amountMinor, sym))
+                                DetailDivider()
+                                DetailRow("عمولة البنك المرفقة", MoneyFormatter.formatMinor(record.commissionAmountMinor, sym))
+                                DetailDivider()
+                                DetailRow("إجمالي المخصوم من الحساب", MoneyFormatter.formatMinor(record.totalDeductedMinor, sym))
+                            }
                             DetailDivider()
                             DetailRow("الحساب", record.accountName)
                             DetailDivider()

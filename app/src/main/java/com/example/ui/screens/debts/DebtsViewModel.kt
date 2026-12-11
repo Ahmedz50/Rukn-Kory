@@ -12,10 +12,12 @@ import com.example.domain.model.DebtRecord
 import com.example.domain.model.DebtStatus
 import com.example.domain.model.DebtType
 import com.example.domain.model.Person
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -94,11 +96,13 @@ class DebtsViewModel(
             totalReceivablesByCurrency = receivables,
             totalPayablesByCurrency = payables
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DebtsUiState()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = DebtsUiState()
+        )
 
     fun updateQuery(query: String) {
         filterFlow.value = filterFlow.value.copy(query = query)
@@ -142,11 +146,13 @@ class DebtsViewModel(
             receivableRemainingByCurrency = rec,
             payableRemainingByCurrency = pay
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = PersonDetailUiState()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = PersonDetailUiState()
+        )
 
     fun addPerson(name: String, phone: String?, notes: String, onResult: (Result<Long>) -> Unit) {
         viewModelScope.launch {

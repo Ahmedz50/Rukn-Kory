@@ -32,7 +32,7 @@ import com.example.domain.model.AccountType
         DebtPaymentEntity::class,
         SettingEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -48,12 +48,35 @@ abstract class AppDatabase : RoomDatabase() {
         const val DB_NAME = "alrukn_spare_parts.db"
 
         /**
-         * Explicit forward migration path scaffolded for future schema upgrades.
-         * Never use fallbackToDestructiveMigration() in production financial data.
+         * Explicit forward migration from v1 to v2 preserving all existing accounts,
+         * transactions, debts, persons, and balances without data loss.
          */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Reserved for future additive schema migrations without data loss.
+                val now = System.currentTimeMillis()
+                db.execSQL("ALTER TABLE accounts ADD COLUMN isDefault INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    UPDATE accounts
+                    SET isDefault = 1
+                    WHERE id IN (1, 2, 3) AND accountType IN ('CASH', 'BANKAK', 'FAWRI')
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO accounts (name, accountType, isActive, isDefault, createdAt)
+                    SELECT 'أوكاش', '${AccountType.OKASH.name}', 1, 1, $now
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM accounts WHERE accountType = '${AccountType.OKASH.name}' OR name = 'أوكاش'
+                    )
+                    """.trimIndent()
+                )
+
+                db.execSQL("ALTER TABLE transactions ADD COLUMN commissionAmount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN category TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN parentTransactionId INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_parentTransactionId ON transactions(parentTransactionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_category ON transactions(category)")
             }
         }
 
@@ -91,12 +114,12 @@ abstract class AppDatabase : RoomDatabase() {
             )
             db.execSQL(
                 """
-                INSERT OR IGNORE INTO accounts (id, name, accountType, isActive, createdAt)
+                INSERT OR IGNORE INTO accounts (id, name, accountType, isActive, isDefault, createdAt)
                 VALUES
-                  (1, 'الصندوق', '${AccountType.CASH.name}', 1, $now),
-                  (2, 'بنكك', '${AccountType.BANKAK.name}', 1, $now),
-                  (3, 'فوري', '${AccountType.FAWRI.name}', 1, $now),
-                  (4, 'حساب آخر', '${AccountType.OTHER.name}', 1, $now)
+                  (1, 'كاش', '${AccountType.CASH.name}', 1, 1, $now),
+                  (2, 'بنكك', '${AccountType.BANKAK.name}', 1, 1, $now),
+                  (3, 'أوكاش', '${AccountType.OKASH.name}', 1, 1, $now),
+                  (4, 'فوري', '${AccountType.FAWRI.name}', 1, 1, $now)
                 """.trimIndent()
             )
         }

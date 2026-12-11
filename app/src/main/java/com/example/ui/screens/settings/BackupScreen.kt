@@ -8,11 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,8 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.util.DateTimeUtils
 import com.example.ui.components.AlRuknTopBar
+import com.example.ui.components.bringIntoViewOnFocus
 import com.example.ui.theme.semanticColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BackupScreen(
     viewModel: SettingsViewModel,
@@ -95,6 +100,8 @@ fun BackupScreen(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxSize()
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -157,7 +164,9 @@ fun BackupScreen(
                                 label = { Text("كلمة المرور") },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewOnFocus()
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             OutlinedTextField(
@@ -166,7 +175,9 @@ fun BackupScreen(
                                 label = { Text("تأكيد كلمة المرور") },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewOnFocus()
                             )
                         }
                     }

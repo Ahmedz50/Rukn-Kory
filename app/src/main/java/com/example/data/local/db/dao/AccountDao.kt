@@ -55,6 +55,9 @@ interface AccountDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :accountId")
     suspend fun countTransactionsForAccount(accountId: Long): Int
 
+    @Query("SELECT COUNT(*) FROM debt_payments WHERE accountId = :accountId")
+    suspend fun countDebtPaymentsForAccount(accountId: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(account: AccountEntity): Long
 

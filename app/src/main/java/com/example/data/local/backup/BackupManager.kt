@@ -44,7 +44,7 @@ class BackupManager(
     private val preferencesRepository: UserPreferencesRepository
 ) {
     companion object {
-        const val CURRENT_FORMAT_VERSION = 1
+        const val CURRENT_FORMAT_VERSION = 2
         private const val ENTRY_METADATA = "metadata.json"
         private const val ENTRY_PAYLOAD_PLAIN = "backup_payload.json"
         private const val ENTRY_PAYLOAD_ENC = "backup_payload.enc"
@@ -432,6 +432,7 @@ class BackupManager(
             require(tx.accountId in accountIds) { "بيانات غير مترابطة: حساب العملية غير موجود" }
             require(tx.currencyCode in currencyCodes) { "بيانات غير مترابطة: عملة العملية غير موجودة" }
             require(tx.amount > 0L) { "بيانات غير صالحة في مبالغ العمليات" }
+            require(tx.commissionAmount >= 0L) { "بيانات غير صالحة في عمولة البنك" }
             if (tx.personId != null) {
                 require(tx.personId in personIds) { "بيانات غير مترابطة: شخص العملية غير موجود" }
             }
@@ -478,6 +479,7 @@ class BackupManager(
                     put("name", a.name)
                     put("accountType", a.accountType.name)
                     put("isActive", a.isActive)
+                    put("isDefault", a.isDefault)
                     put("createdAt", a.createdAt)
                 })
             }
@@ -544,6 +546,9 @@ class BackupManager(
                     put("updatedAt", t.updatedAt)
                     put("linkedDebtId", t.linkedDebtId ?: JSONObject.NULL)
                     put("linkedDebtPaymentId", t.linkedDebtPaymentId ?: JSONObject.NULL)
+                    put("commissionAmount", t.commissionAmount)
+                    put("category", t.category)
+                    put("parentTransactionId", t.parentTransactionId ?: JSONObject.NULL)
                 })
             }
         })
@@ -588,6 +593,7 @@ class BackupManager(
                     name = o.getString("name"),
                     accountType = AccountType.valueOf(o.getString("accountType")),
                     isActive = o.optBoolean("isActive", true),
+                    isDefault = o.optBoolean("isDefault", false),
                     createdAt = o.getLong("createdAt")
                 )
             )
@@ -665,7 +671,10 @@ class BackupManager(
                     createdAt = o.getLong("createdAt"),
                     updatedAt = o.getLong("updatedAt"),
                     linkedDebtId = if (o.isNull("linkedDebtId")) null else o.getLong("linkedDebtId"),
-                    linkedDebtPaymentId = if (o.isNull("linkedDebtPaymentId")) null else o.getLong("linkedDebtPaymentId")
+                    linkedDebtPaymentId = if (o.isNull("linkedDebtPaymentId")) null else o.getLong("linkedDebtPaymentId"),
+                    commissionAmount = o.optLong("commissionAmount", 0L),
+                    category = o.optString("category", ""),
+                    parentTransactionId = if (o.isNull("parentTransactionId")) null else o.optLong("parentTransactionId")
                 )
             )
         }

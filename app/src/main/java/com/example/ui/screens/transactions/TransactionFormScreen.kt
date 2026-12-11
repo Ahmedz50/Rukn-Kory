@@ -1,5 +1,6 @@
 package com.example.ui.screens.transactions
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,11 +8,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -31,6 +37,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,11 +59,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.model.TransactionType
 import com.example.domain.util.DateTimeUtils
+import com.example.domain.util.MoneyFormatter
 import com.example.ui.components.AlRuknTopBar
 import com.example.ui.components.DatePickerModal
 import com.example.ui.components.TimePickerModal
+import com.example.ui.components.bringIntoViewOnFocus
 import com.example.ui.theme.semanticColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TransactionFormScreen(
     viewModel: TransactionFormViewModel,
@@ -99,6 +109,8 @@ fun TransactionFormScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -107,6 +119,7 @@ fun TransactionFormScreen(
                     .widthIn(max = 640.dp)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -189,8 +202,94 @@ fun TransactionFormScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                         .testTag("transaction_amount_input")
                 )
+
+                // 4b. Optional Bank Commission Input (only for Withdrawal on Bank/Electronic account)
+                AnimatedVisibility(visible = uiModel.showCommissionField) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = form.commissionInput,
+                            onValueChange = viewModel::onCommissionChange,
+                            label = { Text("عمولة البنك (اختياري) (${form.selectedCurrencyCode})") },
+                            placeholder = { Text("0") },
+                            supportingText = {
+                                Text("تُسجل العمولة كعملية مصروف مستقلة بتصنيف (عمولة بنكية) وتُخصم مرة واحدة من رصيد الحساب.")
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.AccountBalance,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bringIntoViewOnFocus()
+                                .testTag("transaction_commission_input")
+                        )
+
+                        val previewAmount = uiModel.previewAmountMinor
+                        if (previewAmount != null && uiModel.previewCommissionMinor > 0L) {
+                            val sym = MoneyFormatter.currencyDisplayLabel(form.selectedCurrencyCode)
+                            val totalDeducted = uiModel.previewTotalDeductedMinor ?: previewAmount
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = semantics.warningContainer),
+                                border = BorderStroke(1.dp, semantics.warning.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("commission_summary_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("مبلغ السحب الأصلي", style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            MoneyFormatter.formatMinor(previewAmount, sym),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("عمولة بنكية (مصروف مستقل)", style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            MoneyFormatter.formatMinor(uiModel.previewCommissionMinor, sym),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = semantics.warning
+                                        )
+                                    }
+                                    HorizontalDivider(color = semantics.warning.copy(alpha = 0.25f))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            "إجمالي المخصوم من الحساب",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        Text(
+                                            MoneyFormatter.formatMinor(totalDeducted, sym),
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = semantics.danger
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // 5. Description
                 OutlinedTextField(
@@ -204,6 +303,7 @@ fun TransactionFormScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                         .testTag("transaction_description_input")
                 )
 
@@ -265,7 +365,9 @@ fun TransactionFormScreen(
                     minLines = 2,
                     maxLines = 4,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                 )
 
                 if (!form.errorMessage.isNullOrBlank()) {

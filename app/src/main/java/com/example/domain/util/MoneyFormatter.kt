@@ -49,6 +49,24 @@ object MoneyFormatter {
     }
 
     /**
+     * Parses an optional non-negative amount (e.g. bank commission). Blank or "0" returns 0L;
+     * negative values, invalid numbers, or >2 decimal places return null.
+     */
+    fun parseNonNegativeAmountToMinor(input: String): Long? {
+        val normalized = normalizeDigits(input)
+        if (normalized.isEmpty()) return 0L
+        return try {
+            val bd = BigDecimal(normalized)
+            if (bd < BigDecimal.ZERO) return null
+            val stripped = bd.stripTrailingZeros()
+            if (stripped.scale() > MINOR_SCALE) return null
+            bd.movePointRight(MINOR_SCALE).longValueExact()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
      * Formats minor units (Long * 100) into an editable string without thousands commas.
      */
     fun formatMinorForInput(minor: Long): String {

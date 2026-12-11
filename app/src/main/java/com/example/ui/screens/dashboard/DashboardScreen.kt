@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.model.Account
 import com.example.domain.model.CurrencyAmount
@@ -201,72 +205,7 @@ private fun DashboardContent(
     ) {
         // 1. Hero Total Balances Card
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = "إجمالي الأرصدة الحالية",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    CurrencyBalancesFlow(
-                        balances = summary.totalBalancesByCurrency,
-                        emptyText = "0 ج.س",
-                        textColor = Color.White,
-                        pillContainerColor = Color.White.copy(alpha = 0.16f)
-                    )
-
-                    if (summary.estimatedBaseTotalMinor != null && summary.totalBalancesByCurrency.size > 1) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "المعادل بالعملة الأساسية (وفق أسعار الصرف المعتمدة): ${
-                                MoneyFormatter.formatMinor(
-                                    summary.estimatedBaseTotalMinor,
-                                    MoneyFormatter.currencyDisplayLabel(summary.baseCurrencyCode)
-                                )
-                            }",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
-                    } else if (summary.totalBalancesByCurrency.size > 1) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "تُعرض كل عملة بشكل مستقل لعدم تحديد أسعار صرف موحدة",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.78f)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.18f))
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        MiniBalanceColumn(
-                            label = "الصندوق النقدي",
-                            balances = summary.cashBalances,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MiniBalanceColumn(
-                            label = "بنكك",
-                            balances = summary.bankakBalances,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MiniBalanceColumn(
-                            label = "حسابات أخرى",
-                            balances = summary.otherAccountsBalances,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
+            HeroTotalBalanceCard(summary = summary)
         }
 
         // 2. Quick Actions
@@ -689,3 +628,206 @@ private fun AccountSummaryRow(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeroTotalBalanceCard(
+    summary: DashboardSummary
+) {
+    val gradient = Brush.linearGradient(
+        colors = listOf(
+            Color(0xFF0B3595),
+            Color(0xFF155DFC),
+            Color(0xFF2874FF)
+        )
+    )
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_hero_card"),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(gradient)
+                .padding(20.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "إجمالي الأرصدة الحالية",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = 0.92f)
+                    )
+                    Surface(
+                        color = Color.White.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "${summary.accounts.count { it.isActive }} حسابات",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                val balances = summary.totalBalancesByCurrency
+                if (balances.size <= 1) {
+                    val singleText = balances.firstOrNull()?.let {
+                        MoneyFormatter.formatMinor(
+                            it.amountMinor,
+                            MoneyFormatter.currencyDisplayLabel(it.currencyCode)
+                        )
+                    } ?: "0 ج.س"
+                    val adaptiveSize = when {
+                        singleText.length > 22 -> 22.sp
+                        singleText.length > 17 -> 26.sp
+                        singleText.length > 13 -> 32.sp
+                        else -> 38.sp
+                    }
+                    Text(
+                        text = singleText,
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = adaptiveSize,
+                            lineHeight = adaptiveSize * 1.2f,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_hero_total_balance")
+                    )
+                } else {
+                    val primaryDisplay = if (summary.estimatedBaseTotalMinor != null) {
+                        MoneyFormatter.formatMinor(
+                            summary.estimatedBaseTotalMinor,
+                            MoneyFormatter.currencyDisplayLabel(summary.baseCurrencyCode)
+                        )
+                    } else {
+                        val baseItem = balances.firstOrNull { it.currencyCode == summary.baseCurrencyCode }
+                            ?: balances.first()
+                        MoneyFormatter.formatMinor(
+                            baseItem.amountMinor,
+                            MoneyFormatter.currencyDisplayLabel(baseItem.currencyCode)
+                        )
+                    }
+                    val adaptiveSize = when {
+                        primaryDisplay.length > 22 -> 22.sp
+                        primaryDisplay.length > 17 -> 26.sp
+                        primaryDisplay.length > 13 -> 30.sp
+                        else -> 34.sp
+                    }
+                    Text(
+                        text = primaryDisplay,
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontSize = adaptiveSize,
+                            lineHeight = adaptiveSize * 1.2f,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_hero_total_balance")
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        balances.forEach { item ->
+                            val itemText = MoneyFormatter.formatMinor(
+                                item.amountMinor,
+                                MoneyFormatter.currencyDisplayLabel(item.currencyCode)
+                            )
+                            Surface(
+                                color = Color.White.copy(alpha = 0.20f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = itemText,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontSize = if (itemText.length > 16) 15.sp else 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = if (summary.estimatedBaseTotalMinor != null) {
+                            "المعادل الإجمالي التقديري بالعملة الأساسية (${summary.baseCurrencyCode})"
+                        } else {
+                            "تُعرض كل عملة بشكل مستقل لعدم تحديد أسعار صرف موحدة"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                HorizontalDivider(color = Color.White.copy(alpha = 0.22f))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MiniBalanceColumn(
+                        label = "كاش (النقدي)",
+                        balances = summary.cashBalances,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniBalanceColumn(
+                        label = "بنكك",
+                        balances = summary.bankakBalances,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniBalanceColumn(
+                        label = "أوكاش / فوري",
+                        balances = summary.otherAccountsBalances,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+

@@ -34,7 +34,9 @@ import com.example.domain.model.TransactionType
         Index(value = ["currencyCode"]),
         Index(value = ["type"]),
         Index(value = ["date"]),
-        Index(value = ["description"])
+        Index(value = ["description"]),
+        Index(value = ["parentTransactionId"]),
+        Index(value = ["category"])
     ]
 )
 data class TransactionEntity(
@@ -50,5 +52,8 @@ data class TransactionEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val linkedDebtId: Long? = null,
-    val linkedDebtPaymentId: Long? = null
+    val linkedDebtPaymentId: Long? = null,
+    val commissionAmount: Long = 0L,
+    val category: String = "",
+    val parentTransactionId: Long? = null
 )

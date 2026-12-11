@@ -7,11 +7,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,9 +58,12 @@ import com.example.domain.model.DebtType
 import com.example.domain.util.DateTimeUtils
 import com.example.domain.util.MoneyFormatter
 import com.example.ui.components.AlRuknTopBar
+import com.example.ui.components.CustomerSelectorCard
 import com.example.ui.components.DatePickerModal
+import com.example.ui.components.bringIntoViewOnFocus
 import com.example.ui.theme.semanticColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DebtFormScreen(
     viewModel: DebtsViewModel,
@@ -137,6 +142,8 @@ fun DebtFormScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -145,52 +152,19 @@ fun DebtFormScreen(
                     .widthIn(max = 640.dp)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Person Picker + quick add
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("الشخص / الجهة", style = MaterialTheme.typography.titleSmall)
-                    TextButton(
-                        onClick = { showAddPerson = true },
-                        modifier = Modifier.testTag("debt_form_add_person_button")
-                    ) {
-                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("إضافة شخص جديد")
-                    }
-                }
-
-                if (uiState.persons.isEmpty()) {
-                    OutlinedButton(
-                        onClick = { showAddPerson = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Default.PersonAdd, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("أضف أول عميل أو مورد")
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        uiState.persons.forEach { p ->
-                            FilterChip(
-                                selected = selectedPersonId == p.id,
-                                onClick = { selectedPersonId = p.id },
-                                label = { Text(p.name) }
-                            )
-                        }
-                    }
-                }
+                CustomerSelectorCard(
+                    persons = uiState.persons,
+                    selectedPersonId = selectedPersonId,
+                    onSelectPerson = {
+                        selectedPersonId = it
+                        errorMessage = null
+                    },
+                    onAddPersonClick = { showAddPerson = true }
+                )
 
                 // Debt Type
                 Text("نوع الدين", style = MaterialTheme.typography.titleSmall)
@@ -262,6 +236,7 @@ fun DebtFormScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                         .testTag("debt_amount_input")
                 )
 
@@ -276,6 +251,7 @@ fun DebtFormScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewOnFocus()
                         .testTag("debt_description_input")
                 )
 

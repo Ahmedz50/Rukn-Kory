@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.repository.FinanceRepository
 import com.example.domain.model.DashboardSummary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -30,6 +32,7 @@ class DashboardViewModel(
 
     val uiState: StateFlow<DashboardUiState> = repository.observeDashboardSummary()
         .map<DashboardSummary, DashboardUiState> { DashboardUiState.Success(it) }
+        .flowOn(Dispatchers.Default)
         .catch { emit(DashboardUiState.Error(it.message ?: "تعذر تحميل بيانات لوحة التحكم")) }
         .stateIn(
             scope = viewModelScope,

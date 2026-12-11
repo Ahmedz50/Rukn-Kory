@@ -7,11 +7,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,8 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.AlRuknTopBar
 import com.example.ui.components.ConfirmDangerDialog
+import com.example.ui.components.bringIntoViewOnFocus
 import com.example.ui.theme.semanticColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RestoreScreen(
     viewModel: SettingsViewModel,
@@ -111,6 +116,8 @@ fun RestoreScreen(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxSize()
+                    .consumeWindowInsets(innerPadding)
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -175,7 +182,9 @@ fun RestoreScreen(
                                 label = { Text("أدخل كلمة المرور لفك التشفير") },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewOnFocus()
                             )
                             Button(
                                 onClick = { viewModel.unlockEncryptedBackup(password) },

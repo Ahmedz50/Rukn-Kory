@@ -76,18 +76,29 @@ class ReportExporter(private val context: Context) {
             if (isDebtReport) {
                 csvRow("العملة", "إجمالي المسدد", "إجمالي الدين", "المتبقي", "عدد الديون")
             } else {
-                csvRow("العملة", "إجمالي الإيداعات", "إجمالي السحوبات", "صافي الحركة", "عدد العمليات")
+                csvRow("العملة", "إجمالي الإيداعات", "إجمالي السحوبات", "منها عمولات بنكية", "صافي الحركة", "عدد العمليات")
             }
         )
         report.currencySummaries.forEach { summary ->
             sb.appendLine(
-                csvRow(
-                    summary.currencyCode,
-                    MoneyFormatter.formatMinorForInput(summary.totalDepositsMinor),
-                    MoneyFormatter.formatMinorForInput(summary.totalWithdrawalsMinor),
-                    MoneyFormatter.formatMinorForInput(summary.netMinor),
-                    summary.transactionCount.toString()
-                )
+                if (isDebtReport) {
+                    csvRow(
+                        summary.currencyCode,
+                        MoneyFormatter.formatMinorForInput(summary.totalDepositsMinor),
+                        MoneyFormatter.formatMinorForInput(summary.totalWithdrawalsMinor),
+                        MoneyFormatter.formatMinorForInput(summary.netMinor),
+                        summary.transactionCount.toString()
+                    )
+                } else {
+                    csvRow(
+                        summary.currencyCode,
+                        MoneyFormatter.formatMinorForInput(summary.totalDepositsMinor),
+                        MoneyFormatter.formatMinorForInput(summary.totalWithdrawalsMinor),
+                        MoneyFormatter.formatMinorForInput(summary.totalCommissionMinor),
+                        MoneyFormatter.formatMinorForInput(summary.netMinor),
+                        summary.transactionCount.toString()
+                    )
+                }
             )
         }
         sb.appendLine()
@@ -111,13 +122,15 @@ class ReportExporter(private val context: Context) {
                 )
             }
         } else {
-            sb.appendLine(csvRow("المعرف", "النوع", "المبلغ", "العملة", "الحساب", "الشخص", "البيان", "التاريخ والوقت"))
+            sb.appendLine(csvRow("المعرف", "النوع", "التصنيف", "المبلغ", "عمولة البنك المرفقة", "العملة", "الحساب", "الشخص", "البيان", "التاريخ والوقت"))
             report.transactions.forEach { tx ->
                 sb.appendLine(
                     csvRow(
                         tx.id.toString(),
                         tx.type.labelAr,
+                        tx.category.ifBlank { "عملية عادية" },
                         MoneyFormatter.formatMinorForInput(tx.amountMinor),
+                        MoneyFormatter.formatMinorForInput(tx.commissionAmountMinor),
                         tx.currencyCode,
                         tx.accountName,
                         tx.personName ?: "",
@@ -137,30 +150,33 @@ class ReportExporter(private val context: Context) {
         val margin = 36f
         val rightEdge = pageWidth - margin
 
-        val cairoTypeface = runCatching {
+        val cairoRegular = runCatching {
             ResourcesCompat.getFont(context, R.font.cairo)
         }.getOrNull() ?: Typeface.DEFAULT
+        val cairoBold = runCatching {
+            ResourcesCompat.getFont(context, R.font.cairo_700)
+        }.getOrNull() ?: Typeface.create(cairoRegular, Typeface.BOLD)
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(cairoTypeface, Typeface.BOLD)
+            typeface = cairoBold
             textSize = 18f
             color = Color.parseColor("#155DFC")
             textAlign = Paint.Align.RIGHT
         }
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(cairoTypeface, Typeface.BOLD)
+            typeface = cairoBold
             textSize = 14f
             color = Color.parseColor("#172033")
             textAlign = Paint.Align.RIGHT
         }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cairoTypeface
+            typeface = cairoRegular
             textSize = 10.5f
             color = Color.parseColor("#172033")
             textAlign = Paint.Align.RIGHT
         }
         val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = cairoTypeface
+            typeface = cairoRegular
             textSize = 9.5f
             color = Color.parseColor("#788397")
             textAlign = Paint.Align.RIGHT
@@ -220,7 +236,8 @@ class ReportExporter(private val context: Context) {
                 val line = if (isDebtReport) {
                     "${s.currencyCode}: الإجمالي ${MoneyFormatter.formatMinor(s.totalWithdrawalsMinor)} | المسدد ${MoneyFormatter.formatMinor(s.totalDepositsMinor)} | المتبقي ${MoneyFormatter.formatMinor(s.netMinor)} (${s.transactionCount})"
                 } else {
-                    "${s.currencyCode}: إيداع ${MoneyFormatter.formatMinor(s.totalDepositsMinor)} | سحب ${MoneyFormatter.formatMinor(s.totalWithdrawalsMinor)} | الصافي ${MoneyFormatter.formatMinor(s.netMinor)} (${s.transactionCount} عملية)"
+                    val commPart = if (s.totalCommissionMinor > 0L) " (عمولات: ${MoneyFormatter.formatMinor(s.totalCommissionMinor)})" else ""
+                    "${s.currencyCode}: إيداع ${MoneyFormatter.formatMinor(s.totalDepositsMinor)} | سحب ${MoneyFormatter.formatMinor(s.totalWithdrawalsMinor)}$commPart | الصافي ${MoneyFormatter.formatMinor(s.netMinor)} (${s.transactionCount} عملية)"
                 }
                 canvas.drawText(line, rightEdge, y, bodyPaint)
                 y += 17f
@@ -247,7 +264,8 @@ class ReportExporter(private val context: Context) {
             report.transactions.forEach { tx ->
                 if (y > pageHeight - 60f) newPage()
                 val sign = if (tx.type == TransactionType.DEPOSIT) "+" else "-"
-                val primary = "${tx.type.labelAr}: $sign${MoneyFormatter.formatMinor(tx.amountMinor, tx.currencyCode)} — ${tx.accountName}"
+                val commTag = if (tx.commissionAmountMinor > 0L) " [عمولة: ${MoneyFormatter.formatMinor(tx.commissionAmountMinor)}]" else if (tx.category.isNotBlank()) " [${tx.category}]" else ""
+                val primary = "${tx.type.labelAr}: $sign${MoneyFormatter.formatMinor(tx.amountMinor, tx.currencyCode)}$commTag — ${tx.accountName}"
                 val secondary = "${tx.description.take(45)} | ${DateTimeUtils.formatDateTime(tx.date)}"
                 canvas.drawText(primary, rightEdge, y, bodyPaint)
                 y += 14f

@@ -9,10 +9,12 @@ import com.example.domain.model.Currency
 import com.example.domain.model.CurrencyMovementSummary
 import com.example.domain.model.TransactionRecord
 import com.example.domain.model.TransactionType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -63,7 +65,8 @@ class TransactionsViewModel(
         val summaries = filtered.groupBy { it.currencyCode }.map { (code, list) ->
             val dep = list.filter { it.type == TransactionType.DEPOSIT }.sumOf { it.amountMinor }
             val with = list.filter { it.type == TransactionType.WITHDRAWAL }.sumOf { it.amountMinor }
-            CurrencyMovementSummary(code, dep, with, dep - with, list.size)
+            val comm = list.filter { it.category == FinanceRepository.BANK_COMMISSION_CATEGORY }.sumOf { it.amountMinor }
+            CurrencyMovementSummary(code, dep, with, dep - with, list.size, comm)
         }.sortedBy { it.currencyCode }
 
         TransactionsUiState(
@@ -74,11 +77,13 @@ class TransactionsViewModel(
             accounts = accounts,
             currencies = currencies
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = TransactionsUiState()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = TransactionsUiState()
+        )
 
     fun updateQuery(query: String) {
         filtersFlow.value = filtersFlow.value.copy(query = query)

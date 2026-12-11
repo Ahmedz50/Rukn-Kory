@@ -20,10 +20,17 @@ data class Account(
     val name: String,
     val accountType: AccountType,
     val isActive: Boolean,
+    val isDefault: Boolean = false,
     val createdAt: Long,
     val balances: List<CurrencyAmount> = emptyList(),
     val transactionCount: Int = 0
-)
+) {
+    val totalAbsBalanceMinor: Long
+        get() = balances.sumOf { kotlin.math.abs(it.amountMinor) }
+
+    val hasNonZeroBalance: Boolean
+        get() = balances.any { it.amountMinor != 0L }
+}
 
 data class Person(
     val id: Long,
@@ -49,8 +56,14 @@ data class TransactionRecord(
     val createdAt: Long,
     val updatedAt: Long,
     val linkedDebtId: Long?,
-    val linkedDebtPaymentId: Long?
-)
+    val linkedDebtPaymentId: Long?,
+    val commissionAmountMinor: Long = 0L,
+    val category: String = "",
+    val parentTransactionId: Long? = null
+) {
+    val totalDeductedMinor: Long
+        get() = amountMinor + commissionAmountMinor
+}
 
 data class DebtRecord(
     val id: Long,
@@ -88,7 +101,8 @@ data class CurrencyMovementSummary(
     val totalDepositsMinor: Long,
     val totalWithdrawalsMinor: Long,
     val netMinor: Long,
-    val transactionCount: Int
+    val transactionCount: Int,
+    val totalCommissionMinor: Long = 0L
 )
 
 data class DashboardSummary(

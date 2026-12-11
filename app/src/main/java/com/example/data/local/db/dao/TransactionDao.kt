@@ -26,7 +26,10 @@ data class TransactionJoinedRow(
     val createdAt: Long,
     val updatedAt: Long,
     val linkedDebtId: Long?,
-    val linkedDebtPaymentId: Long?
+    val linkedDebtPaymentId: Long?,
+    val commissionAmount: Long,
+    val category: String,
+    val parentTransactionId: Long?
 )
 
 @Dao
@@ -35,7 +38,8 @@ interface TransactionDao {
         """
         SELECT t.id, t.type, t.accountId, a.name AS accountName, a.accountType AS accountType,
                t.personId, p.name AS personName, t.amount, t.currencyCode, t.description, t.notes,
-               t.date, t.createdAt, t.updatedAt, t.linkedDebtId, t.linkedDebtPaymentId
+               t.date, t.createdAt, t.updatedAt, t.linkedDebtId, t.linkedDebtPaymentId,
+               t.commissionAmount, t.category, t.parentTransactionId
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN persons p ON t.personId = p.id
@@ -48,7 +52,8 @@ interface TransactionDao {
         """
         SELECT t.id, t.type, t.accountId, a.name AS accountName, a.accountType AS accountType,
                t.personId, p.name AS personName, t.amount, t.currencyCode, t.description, t.notes,
-               t.date, t.createdAt, t.updatedAt, t.linkedDebtId, t.linkedDebtPaymentId
+               t.date, t.createdAt, t.updatedAt, t.linkedDebtId, t.linkedDebtPaymentId,
+               t.commissionAmount, t.category, t.parentTransactionId
         FROM transactions t
         INNER JOIN accounts a ON t.accountId = a.id
         LEFT JOIN persons p ON t.personId = p.id
@@ -69,6 +74,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE linkedDebtId = :debtId")
     suspend fun getByLinkedDebtId(debtId: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE parentTransactionId = :parentId LIMIT 1")
+    suspend fun getByParentTransactionId(parentId: Long): TransactionEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(tx: TransactionEntity): Long
 
@@ -80,6 +88,9 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM transactions WHERE parentTransactionId = :parentId")
+    suspend fun deleteByParentTransactionId(parentId: Long)
 
     @Query("DELETE FROM transactions WHERE linkedDebtPaymentId = :paymentId")
     suspend fun deleteByLinkedPaymentId(paymentId: Long)

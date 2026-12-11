@@ -9,10 +9,12 @@ import com.example.domain.model.AccountType
 import com.example.domain.model.CurrencyMovementSummary
 import com.example.domain.model.TransactionRecord
 import com.example.domain.model.TransactionType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -51,7 +53,8 @@ class AccountsViewModel(
         val summaries = filtered.groupBy { it.currencyCode }.map { (code, list) ->
             val dep = list.filter { it.type == TransactionType.DEPOSIT }.sumOf { it.amountMinor }
             val with = list.filter { it.type == TransactionType.WITHDRAWAL }.sumOf { it.amountMinor }
-            CurrencyMovementSummary(code, dep, with, dep - with, list.size)
+            val comm = list.filter { it.category == FinanceRepository.BANK_COMMISSION_CATEGORY }.sumOf { it.amountMinor }
+            CurrencyMovementSummary(code, dep, with, dep - with, list.size, comm)
         }.sortedBy { it.currencyCode }
 
         AccountDetailUiState(
@@ -61,11 +64,13 @@ class AccountsViewModel(
             startDate = start,
             endDate = end
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = AccountDetailUiState()
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = AccountDetailUiState()
+        )
 
     fun setDetailDateRange(start: Long?, end: Long?) {
         detailDateRange.value = start to end
@@ -89,10 +94,14 @@ class AccountsViewModel(
         }
     }
 
-    fun deleteAccountIfUnused(accountId: Long, onResult: (Result<Unit>) -> Unit) {
+    fun deleteAccount(accountId: Long, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
-            onResult(repository.deleteAccountIfUnused(accountId))
+            onResult(repository.deleteAccount(accountId))
         }
+    }
+
+    fun deleteAccountIfUnused(accountId: Long, onResult: (Result<Unit>) -> Unit) {
+        deleteAccount(accountId, onResult)
     }
 
     companion object {

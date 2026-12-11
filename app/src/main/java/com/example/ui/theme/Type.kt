@@ -10,24 +10,31 @@ import com.example.R
 
 val CairoFontFamily = FontFamily(
     Font(R.font.cairo, FontWeight.Normal),
-    Font(R.font.cairo, FontWeight.Medium),
-    Font(R.font.cairo, FontWeight.SemiBold),
-    Font(R.font.cairo, FontWeight.Bold)
+    Font(R.font.cairo_500, FontWeight.Medium),
+    Font(R.font.cairo_600, FontWeight.SemiBold),
+    Font(R.font.cairo_700, FontWeight.Bold)
 )
 
 val AppTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = CairoFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 40.sp,
+        fontSize = 36.sp,
+        lineHeight = 44.sp,
         fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
         fontFamily = CairoFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 34.sp,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    displaySmall = TextStyle(
+        fontFamily = CairoFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
@@ -98,7 +105,7 @@ val AppTypography = Typography(
     ),
     labelSmall = TextStyle(
         fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp
     )
